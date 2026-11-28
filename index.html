@@ -460,6 +460,16 @@ dialog.order-dialog{width:min(790px,calc(100% - 24px));max-height:94dvh;overflow
 .order-telegram-toolbar{display:flex;gap:10px}
 .order-telegram-toolbar button{display:inline-flex;gap:10px;align-items:center;min-height:44px;white-space:nowrap}
 .order-telegram-toolbar svg{height:18px;width:18px}
+.order-telegram-contact-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:17px 0 0}
+.order-telegram-contact{display:flex;flex-direction:column;gap:7px;min-width:0;padding:13px;border:1px solid #55462f;border-radius:9px;background:#1a1917}
+.order-telegram-contact-label{font-size:12px;font-weight:700;color:#e9d8ae}
+.order-telegram-contact-controls{display:flex;align-items:center;gap:8px;min-width:0}
+.order-telegram-contact-controls input{flex:1;min-width:0;box-sizing:border-box;padding:10px 12px;border:1px solid #65543a;border-radius:7px;background:#201e1b;color:#f1e7d5;font:inherit;font-size:13px;min-height:42px}
+.order-telegram-contact-controls input:focus{outline:2px solid #e2bd72;outline-offset:1px}
+.order-telegram-contact-controls button{flex:none;min-height:42px;display:inline-flex;align-items:center;gap:7px}
+.order-telegram-contact-controls button svg{width:15px;height:15px}
+@media(max-width:700px){.order-telegram-contact-row{grid-template-columns:1fr}}
+@media(max-width:430px){.order-telegram-contact-controls{flex-wrap:wrap}.order-telegram-contact-controls button{width:100%;justify-content:center}}
 .order-telegram-description{font-size:12px;line-height:1.6;color:#c7b99e;margin:18px 0 11px}
 .order-telegram-text{box-sizing:border-box;width:100%;display:block;min-height:360px;max-height:720px;resize:vertical;padding:18px 21px;border:1px solid #58472e;border-radius:10px;background:#161614;color:#f0e4cd;font:13px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap}
 .order-telegram-text:focus{outline:2px solid #cfa65c;outline-offset:2px}
@@ -903,6 +913,8 @@ function buildOrderTelegramText(order){
 function orderTelegramView(){
  const orders=state.orders;
  const selected=orders.find(o=>o.id===selectedTelegramOrder)||orders[0];
+ const customerName=String(selected?.customer??'').trim();
+ const telegramNumber=String(selected?.telegram??'').trim();
  const text=selected?buildOrderTelegramText(selected):'';
  const options=orders.map(o=>`<option value="${esc(o.id)}" ${o.id===selected?.id?'selected':''}>${esc(o.title||'Ohne Bezeichnung')} – ${esc(o.customer||'Kunde unbekannt')}</option>`).join('');
  return heading('Bestellung Telegramm','Eine Bestellung auswählen und alle Artikel mit Preisen für ein Telegramm kopieren.')+
@@ -915,11 +927,47 @@ function orderTelegramView(){
     ${button(icon('copy')+' Alles kopieren','copy-order-telegram','primary')}
    </div>
   </div>
+  <div class="order-telegram-contact-row">
+   <div class="order-telegram-contact">
+    <label class="order-telegram-contact-label" for="order-telegram-customer">Name</label>
+    <div class="order-telegram-contact-controls">
+     <input id="order-telegram-customer" type="text" value="${esc(customerName)}" readonly placeholder="Nicht hinterlegt" aria-label="Kundenname">
+     ${button(icon('copy')+' Kopieren','copy-order-contact-name','secondary',customerName?'aria-label="Kundenname kopieren"':'disabled aria-label="Kein Kundenname hinterlegt"')}
+    </div>
+   </div>
+   <div class="order-telegram-contact">
+    <label class="order-telegram-contact-label" for="order-telegram-number">Telegramm-Nummer</label>
+    <div class="order-telegram-contact-controls">
+     <input id="order-telegram-number" type="text" value="${esc(telegramNumber)}" readonly placeholder="Nicht hinterlegt" aria-label="Telegramm-Nummer">
+     ${button(icon('copy')+' Kopieren','copy-order-contact-number','secondary',telegramNumber?'aria-label="Telegramm-Nummer kopieren"':'disabled aria-label="Keine Telegramm-Nummer hinterlegt"')}
+    </div>
+   </div>
+  </div>
   <p class="order-telegram-description">Produkt, Anzahl, Stückpreis und Positionssumme stehen untereinander. Die Gesamtsumme findest du am Ende.</p>
   ${text?`<textarea id="order-telegram-text" class="order-telegram-text" readonly spellcheck="false" aria-label="Telegrammtext zum Kopieren">${esc(text)}</textarea>`:'<p class="order-telegram-empty">Diese Bestellung enthält keine aktiven Produkte.</p>'}
   <p class="order-telegram-help">Stornierte Positionen werden ausgelassen. Preise kommen aus der aktuellen Preisliste. Fehlende Preise werden gekennzeichnet. Das Telegramm wird nicht automatisch verschickt.</p>`:
   '<p class="order-telegram-empty">Noch keine Bestellungen vorhanden. Lege zuerst eine Bestellung an.</p>'}
  </section>`;
+}
+
+async function copyOrderTelegramContact(field){
+ const selected=state.orders.find(o=>o.id===selectedTelegramOrder)||state.orders[0];
+ const label=field==='customer'?'Kundenname':'Telegramm-Nummer';
+ const value=String(field==='customer'?selected?.customer??'':selected?.telegram??'').trim();
+ if(!value){toast(label+' ist nicht hinterlegt.',true);return;}
+ try{
+  if(!navigator.clipboard?.writeText)throw new Error('Zwischenablage nicht verfügbar');
+  await navigator.clipboard.writeText(value);
+  toast(label+' kopiert');
+ }catch(error){
+  const helper=document.createElement('textarea');
+  helper.value=value;helper.setAttribute('readonly','');
+  helper.style.position='fixed';helper.style.left='-9999px';
+  document.body.appendChild(helper);helper.focus();helper.select();
+  let copied=false;try{copied=document.execCommand('copy');}catch(ignore){}
+  helper.remove();
+  toast(copied?label+' kopiert':'Kopieren fehlgeschlagen. Bitte Text manuell kopieren.',!copied);
+ }
 }
 
 async function copyOrderTelegramText(){
@@ -1938,6 +1986,8 @@ function bind(){
  'finish-order-overview':()=>finishOrderFromOverview(id),
  'copy-telegram':()=>copyTelegramToClipboard(b.dataset.telegram),
  'copy-order-telegram':()=>copyOrderTelegramText(),
+ 'copy-order-contact-name':()=>copyOrderTelegramContact('customer'),
+ 'copy-order-contact-number':()=>copyOrderTelegramContact('telegram'),
  'gewerbe-copy':()=>gewerbeCopyPreisliste(),
  'reset-smelt':()=>{smeltQty={};render();},
  'telegram-sent':()=>{const order=state.orders.find(o=>o.id===id);if(!order||getOrderStatus(order)!=='done')return;mutate(()=>{order.telegramSentAt=new Date().toISOString();},'Telegramm als gesendet markiert');},
