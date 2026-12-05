@@ -498,6 +498,10 @@ dialog.order-dialog{width:min(790px,calc(100% - 24px));max-height:94dvh;overflow
 .smelt-needs-more{color:#edbf78;white-space:nowrap;font-size:11px}
 .smelt-available{color:#a5cfa7;white-space:nowrap;font-size:11px}
 .smelt-no-yield{font-size:11px;color:#d8b88b}
+.smelt-recipe-reference{border-color:#b5914a;background:#272117}
+.smelt-recipe-reference .smelt-extra-list{margin-top:11px}
+.smelt-recipe-tip{margin:12px 0 0;color:#d7c9a9;font-size:11px;line-height:1.6}
+.smelt-recipe-shortcut{display:block;color:#d9b872;font-size:10px;font-weight:400;margin-top:5px}
 .smelt-recipe-notes summary{font-size:11px}
 .smelt-recipe-notes p{color:#d4a199;font-size:11px;line-height:1.6}
 @media(max-width:850px){.smelt-converter{grid-template-columns:1fr}.smelt-yield-header>strong{font-size:21px}}
@@ -1268,9 +1272,26 @@ function smeltMaxRuns(product,principal,available){
  }
  return low;
 }
+function smeltHardenedRecipeCard(){
+ const product='Gehärteter Eisenbarren';
+ const recipe=state.recipes[product];
+ if(!recipe||!(recipe.yield>0)||!recipe.ingredients?.length)return '';
+ const ingredients=recipe.ingredients.filter(i=>Number.isFinite(i.qty)&&i.qty>0&&!/eisenhammer/i.test(i.item));
+ if(!ingredients.length)return '';
+ const ingredientRows=ingredients.map(i=>`<li><span><b>${esc(i.item)}</b></span><strong>${number(i.qty)} ×</strong></li>`).join('');
+ return `<article class="smelt-yield-card smelt-recipe-reference" aria-label="Schmelzrezept Gehärteter Eisenbarren">
+  <div class="smelt-yield-header"><div><span class="smelt-material-source">SCHMELZREZEPT</span><h3>${esc(product)}</h3></div>
+   <strong>${number(recipe.yield)} <small>Stück je Herstellung</small></strong></div>
+  <ul class="smelt-extra-list">${ingredientRows}
+   <li><span><b>Eisenhammer</b><small>Permanentes Werkzeug, kein Verbrauch</small></span><strong>1 × benötigt</strong></li>
+  </ul>
+  <p class="smelt-recipe-tip">Für die Ausbeute links bei <b>Eisenbarren</b> die vorhandene Menge eingeben.</p>
+ </article>`;
+}
 function smeltResults(){
  const blueprints=smeltBlueprints();
  const active=blueprints.blueprints.filter(b=>(smeltQty[b.principal]||0)>0);
+ const preview=active.some(b=>b.product==='Gehärteter Eisenbarren')?'':smeltHardenedRecipeCard();
  const cards=active.map(b=>{
   const available=smeltQty[b.principal]||0;
   const batches=smeltMaxRuns(b.product,b.principal,available);
@@ -1313,14 +1334,15 @@ function smeltResults(){
  }).join('');
  return `<section class="panel smelt-yield-panel">
   ${heading('Was kannst du daraus schmelzen?','Mögliche Ausbeute aus deinen eingegebenen Erzen und Grundmaterialien.')}
-  ${active.length?cards:empty('Erze eingeben','Trage links die Anzahl deiner Erze oder Nuggets ein. Hier erscheinen mögliche Barren und weitere Zutaten.')}
+  ${preview}
+  ${active.length?cards:preview?'':empty('Erze eingeben','Trage links die Anzahl deiner Erze oder Nuggets ein. Hier erscheinen mögliche Barren und weitere Zutaten.')}
   ${blueprints.errors.length?`<details class="smelt-recipe-notes"><summary>${blueprints.errors.length} noch unvollständige Rezepte</summary><p>${blueprints.errors.map(esc).join(' · ')}</p></details>`:''}
  </section>`;
 }
 function smeltView(){
  const info=smeltBlueprints();
  const amount=(item)=>smeltQty[item]>0?String(smeltQty[item]):'';
- const line=(item,kind)=>`<tr><td><b>${esc(item)}</b></td><td><input class="smelt-qty" data-item="${esc(item)}" type="text" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(amount(item))}" aria-label="Verfügbare Menge ${esc(item)}"></td><td class="smelt-input-type">${kind}</td></tr>`;
+ const line=(item,kind)=>`<tr><td><b>${esc(item)}</b>${item==='Eisenbarren'?'<small class="smelt-recipe-shortcut">→ Gehärteter Eisenbarren</small>':''}</td><td><input class="smelt-qty" data-item="${esc(item)}" type="text" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(amount(item))}" aria-label="Verfügbare Menge ${esc(item)}"></td><td class="smelt-input-type">${kind}</td></tr>`;
  const inputRows=[
   ...info.principal.map(item=>line(item,'Hauptmaterial')),
   ...info.extra.map(item=>line(item,'Weitere Zutat'))
